@@ -16,8 +16,9 @@
 # CACHE_TTL queries the modem once and caches; the rest read the cache, so a full
 # SNMP walk hits the modem only once per TTL.
 #
-# Numeric sentinel for "value unavailable" is -9999 so LibreNMS graphs/alerts can
-# filter it. String fields fall back to "unknown".
+# "Value unavailable" is emitted as the non-numeric token "U" (see NA_NUM
+# below) so LibreNMS records a graph gap instead of a misleading number.
+# String context fields fall back to "unknown".
 
 set -u
 
@@ -27,7 +28,11 @@ LOCK_FILE="$CACHE_DIR/lock"
 METHOD_FILE="$CACHE_DIR/at_method"
 CACHE_TTL="${CELLULAR_CACHE_TTL:-60}"   # seconds; LibreNMS polls every 300s
 AT_TIMEOUT="${CELLULAR_AT_TIMEOUT:-8}"  # seconds per AT command
-NA_NUM="-9999"
+# Sentinel for "metric unavailable". Default "U" is non-numeric, so LibreNMS's
+# Custom OID poller (is_numeric() check) writes RRD "U" -> a graph GAP and no
+# false threshold alert. Set CELLULAR_NA=-9999 to restore a numeric sentinel.
+# Note: modem_up is always 0/1 (0=down is a real state, not "no data").
+NA_NUM="${CELLULAR_NA:-U}"
 NA_STR="unknown"
 
 mkdir -p "$CACHE_DIR" 2>/dev/null

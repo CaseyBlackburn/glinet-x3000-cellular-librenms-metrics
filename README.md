@@ -71,8 +71,8 @@ serving-cell line. Then sanity-check parsing:
 ssh root@192.168.8.1 '/usr/bin/cellular-stats.sh all'
 ```
 
-Every key should have a plausible value; `-9999` / `unknown` means "not parsed".
-If `rsrp`/`rsrq`/`sinr` are `-9999` but `debug` clearly shows them, the field
+Every key should have a plausible value; `U` / `unknown` means "not parsed".
+If `rsrp`/`rsrq`/`sinr` are `U` but `debug` clearly shows them, the field
 offsets for your firmware differ — paste the `debug` output back and the
 field maps in `collect()` can be adjusted (see **Troubleshooting**).
 
@@ -108,7 +108,10 @@ noted:
   (RSRP/RSRQ/SINR come straight from the modem in dBm/dB; the `uW to dBm` /
   temperature converters do **not** apply here)
 - **Test OID** must pass before **Save OID** (the form won't poll until then),
-  so register snmpd (`snmpd-uci.sh`) and confirm `snmpwalk` first
+  so register snmpd (`snmpd-uci.sh`) and confirm `snmpwalk` first. **Run the
+  test while the metric has a real value** — an unavailable metric returns the
+  non-numeric token `U`, which fails the test. Once saved, later `U` returns
+  just create graph gaps; they don't disable the OID.
 - **Alerts Enabled:** tick only on rows where you set thresholds below
 
 **Threshold direction:** the form alerts when the value goes **above High** or
@@ -117,7 +120,7 @@ _downward_ → set **Low**. Temperature degrades _upward_ → set **High**.
 
 > On **5G-NSA** (your state: LTE band 66 + NR n41) the non-`nr_` signal rows
 > are the **LTE anchor**; the 5G leg is the `nr_*` rows. On plain LTE the
-> `nr_*` rows read `-9999`. On 5G-SA the non-`nr_` rows become the NR cell.
+> `nr_*` rows read `U` (graph gap). On 5G-SA the non-`nr_` rows become the NR cell.
 
 | Metric                | n   | Full OID (paste into the OID field) | Unit  | Warn Lo/Hi | Alert Lo/Hi | Alerts       |
 | --------------------- | --- | ----------------------------------- | ----- | ---------- | ----------- | ------------ |
@@ -149,11 +152,14 @@ but leave **Alerts Enabled** unticked.
 
 **Caveats of this simple form:**
 
-- **`-9999` sentinel:** when a metric is briefly unavailable the script returns
-  `-9999`, which is below every signal Low threshold and will trip those
-  alerts. To avoid duplicate noise, treat **Modem up** as the master health
-  alert and consider leaving Alerts unticked on the individual signal rows (you
-  still get the graphs), or only alert on Modem up + Temp.
+- **Unavailable metrics → graph gap, not a false value.** When a metric is
+  briefly unavailable the script emits the non-numeric token `U`. LibreNMS's
+  Custom OID poller runs `is_numeric()` and writes RRD `U` (unknown) → a clean
+  **gap** in the graph, and **no false threshold alert** fires (nothing to
+  compare). This is why the script no longer uses a numeric `-9999` sentinel.
+  Set `CELLULAR_NA=-9999` in the snmpd environment to restore the old numeric
+  behavior if you ever need it. **Modem up** stays a real `0/1` (0 = down is a
+  genuine state, not "no data") so it remains your master health alert.
 - **Reg state** can't express "alert unless home/roaming" with one Low value.
   `Lo 1` catches `0` (not registered). It will _not_ alert on `2`
   (searching) or `5` (roaming), since both are ≥ 1 — accept that, or build a
@@ -199,7 +205,7 @@ raw-serial fallback because `gl_modem` was called without `-B`. With bus
 discovery a full `collect` is just ~12 quick `gl_modem -B` calls; steady state
 is one collect per `CELLULAR_CACHE_TTL` (60s) since LibreNMS polls every 300s.
 
-**Signal fields `-9999` but present in `debug`:** the `AT+QENG="servingcell"`
+**Signal fields `U` but present in `debug`:** the `AT+QENG="servingcell"`
 field map is tuned for this firmware's split-line format (LTE/NR5G-NSA lines).
 If a future firmware changes it, the field maps in `collect()` are
 clearly-labelled per RAT (`_field "$_lte_line" N`) — adjust the `N` indices to
